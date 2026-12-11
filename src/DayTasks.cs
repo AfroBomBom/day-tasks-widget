@@ -85,7 +85,8 @@ public class DayTasks : Form {
     Func<bool> saveOverride;
     IntPtr desktop;
     DesktopShadow shadow;
-    byte glassAlpha=220;
+    // Only the backdrop is translucent; text and controls stay fully opaque.
+    byte glassAlpha=255;
     Point dragStart, dragOrigin;
     readonly string positionPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"Данные","позиция.txt");
     delegate bool EnumWindowProc(IntPtr hwnd,IntPtr param);
@@ -418,7 +419,7 @@ public class DayTasks : Form {
         bool layered=GetLayeredWindowAttributes(Handle,out key,out alpha,out flags);
         File.AppendAllText(path,"\ntransparent="+(layered&&alpha<255)+"\nopacity="+(layered ? alpha.ToString() : "255")+"\nshadow="+(shadow!=null&&shadow.Visible));
     }
-    Label LabelAt(string text,int x,int y,int w,int h,Font font,Color color) { return new Label { Text=text,Location=new Point(x,y),Size=new Size(w,h),Font=font,ForeColor=color,BackColor=Color.Transparent }; }
+    Label LabelAt(string text,int x,int y,int w,int h,Font font,Color color) { return new GlassLabel { Text=text,Location=new Point(x,y),Size=new Size(w,h),Font=font,ForeColor=color,BackColor=Color.Transparent }; }
     Button ButtonAt(string text,int x,int y,int w,int h,Color back,Color fore) {
         var b=new SoftButton { Text=text,Location=new Point(x,y),Size=new Size(w,h),FlatStyle=FlatStyle.Flat,BackColor=back,ForeColor=fore,Cursor=Cursors.Hand,TabStop=false }; b.FlatAppearance.BorderSize=0; return b;
     }
@@ -507,7 +508,7 @@ public class DayTasks : Form {
             using(var window=new DayTasks(true,"glass")) {
                 window.Show(); window.AttachToDesktop(); Application.DoEvents();
                 uint key,flags; byte alpha;
-                if(!GetLayeredWindowAttributes(window.Handle,out key,out alpha,out flags) || alpha!=220) throw new Exception("Glass opacity was not applied");
+                if(!GetLayeredWindowAttributes(window.Handle,out key,out alpha,out flags) || alpha!=255) throw new Exception("Glass must preserve fully opaque text and controls");
                 if(window.shadow==null || !window.shadow.Visible || !window.shadow.AlignedWith(window.Handle)) throw new Exception("Shadow visibility or position");
                 window.SwitchView(true,true);
                 if(window.resizeSurface==null) throw new Exception("Resize must use an atomic frame surface");
@@ -528,7 +529,7 @@ public class DayTasks : Form {
                 if(window.shadow==null || !window.shadow.Visible) throw new Exception("Shadow did not return");
                 window.Close();
             }
-            File.WriteAllText(Path.Combine(folder,"effects-result.txt"),"PASS: frosted wallpaper, native opacity 220/255, visible aligned shadow, theme reset, shadow restoration"); return 0;
+            File.WriteAllText(Path.Combine(folder,"effects-result.txt"),"PASS: frosted wallpaper, fully opaque foreground 255/255, visible aligned shadow, theme reset, shadow restoration"); return 0;
         } catch(Exception ex) { File.WriteAllText(Path.Combine(folder,"effects-result.txt"),ex.ToString()); return 1; }
     }
     static void WaitForResize(DayTasks window) {
@@ -616,7 +617,7 @@ class RoundedPanel : Panel {
         g.SmoothingMode=SmoothingMode.AntiAlias;
         var form=FindForm() as DayTasks; bool light=form!=null && form.LightGlass;
         using(var path=Shape(Width,Height,16)) {
-            using(var fill=new LinearGradientBrush(ClientRectangle,Color.FromArgb(light ? 34 : 19,218,244,255),Color.FromArgb(light ? 10 : 32,2,18,27),110f)) g.FillPath(fill,path);
+            using(var fill=new LinearGradientBrush(ClientRectangle,Color.FromArgb(light ? 34 : 7,218,244,255),Color.FromArgb(light ? 10 : 46,2,18,27),110f)) g.FillPath(fill,path);
             using(var edgeBrush=new LinearGradientBrush(ClientRectangle,Color.FromArgb(light ? 85 : 65,225,249,255),Color.FromArgb(16,123,180,196),55f))
             using(var edge=new Pen(edgeBrush,1f)) g.DrawPath(edge,path);
         }
@@ -637,8 +638,9 @@ static class GlassPaint {
         WallpaperBackdrop.Draw(control,g);
         Point origin=control.PointToScreen(Point.Empty),root=form.PointToScreen(Point.Empty);
         Rectangle bounds=new Rectangle(root.X-origin.X,root.Y-origin.Y,form.Width,form.Height);
-        using(var tint=new SolidBrush(Color.FromArgb(form.LightGlass ? 90 : 82,form.GlassTint))) g.FillRectangle(tint,bounds);
-        using(var sheen=new LinearGradientBrush(bounds,Color.FromArgb(9,173,230,246),Color.FromArgb(25,0,12,20),100f)) g.FillRectangle(sheen,bounds);
+        using(var tint=new SolidBrush(Color.FromArgb(form.LightGlass ? 90 : 105,form.GlassTint))) g.FillRectangle(tint,bounds);
+        if(!form.LightGlass) using(var depth=new SolidBrush(Color.FromArgb(48,0,12,17))) g.FillRectangle(depth,bounds);
+        using(var sheen=new LinearGradientBrush(bounds,Color.FromArgb(3,173,230,246),Color.FromArgb(22,0,12,20),100f)) g.FillRectangle(sheen,bounds);
         var rootState=g.Save(); g.TranslateTransform(bounds.Left,bounds.Top); g.SmoothingMode=SmoothingMode.AntiAlias;
         using(var path=RoundedPanel.Shape(form.Width,form.Height,24))
         using(var rim=new LinearGradientBrush(new Rectangle(0,0,form.Width,form.Height),Color.FromArgb(48,190,230,240),Color.FromArgb(9,30,85,100),65f))
@@ -654,6 +656,13 @@ static class GlassPaint {
             Point location=target.PointToClient(parent.PointToScreen(Point.Empty));
             var state=g.Save(); g.TranslateTransform(location.X,location.Y); panel.PaintGlass(g); g.Restore(state);
         }
+    }
+}
+class GlassLabel : Label {
+    protected override void OnPaintBackground(PaintEventArgs e) {
+        var form=FindForm() as DayTasks;
+        if(form!=null && form.IsGlass) GlassPaint.Background(this,e.Graphics);
+        else base.OnPaintBackground(e);
     }
 }
 class BackdropPanel : Panel {

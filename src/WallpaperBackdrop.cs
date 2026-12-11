@@ -41,7 +41,7 @@ static class WallpaperBackdrop {
                     using(var fill=new LinearGradientBrush(new Rectangle(0,0,w,h),Color.FromArgb(36,71,63),Color.FromArgb(61,83,105),45f)) g.FillRectangle(fill,0,0,w,h);
                 }
             }
-            backdrop=Blur(canvas,3);
+            backdrop=Blur(canvas,5);
         }
     }
     public static void Draw(Control control,Graphics g) {
