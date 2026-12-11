@@ -43,7 +43,7 @@ public class DayTasks : Form {
     }
     static readonly Palette[] Palettes={
         new Palette("blue","Синий · ночь","#101E32","#1B304B","#ECF4FF","#95AEC9","#7BBFF8"),
-        new Palette("glass","Жидкое стекло · прозрачное","#20302B","#2D403A","#FFFFFF","#D5E2DD","#D4F4E4"),
+        new Palette("glass","Жидкое стекло · прозрачное","#062B38","#133C49","#FFFFFF","#C2DCE4","#AEEBFA"),
         new Palette("glass-blue","Стекло · ледяное","#142B42","#263E56","#FFFFFF","#D0E0F0","#A2D7FF"),
         new Palette("glass-warm","Стекло · дымчатое","#36272C","#49353C","#FFF8F1","#E0CDCE","#FFD4AB"),
         new Palette("glass-light","Стекло · светлое","#E5ECEF","#F1F5F6","#132838","#40596A","#295FAA"),
@@ -312,7 +312,18 @@ public class DayTasks : Form {
     }
     void RefreshGlassInput() {
         if(input==null || !IsGlass) return;
-        using(var sample=new Bitmap(input.Width,input.Height)) using(var g=Graphics.FromImage(sample)) { GlassPaint.Background(input,g); input.BackColor=sample.GetPixel(input.Width/2,input.Height/2); }
+        RefreshGlassEditors(this);
+    }
+    void RefreshGlassEditors(Control parent) {
+        foreach(Control child in parent.Controls) {
+            var editor=child as TextBox;
+            if(editor!=null && editor.Width>0 && editor.Height>0) {
+                using(var sample=new Bitmap(editor.Width,editor.Height)) using(var g=Graphics.FromImage(sample)) {
+                    GlassPaint.Background(editor,g); editor.BackColor=sample.GetPixel(editor.Width/2,editor.Height/2);
+                }
+            }
+            RefreshGlassEditors(child);
+        }
     }
     protected override void OnPaintBackground(PaintEventArgs e) {
         if(IsGlass) GlassPaint.Background(this,e.Graphics); else base.OnPaintBackground(e);
@@ -605,8 +616,9 @@ class RoundedPanel : Panel {
         g.SmoothingMode=SmoothingMode.AntiAlias;
         var form=FindForm() as DayTasks; bool light=form!=null && form.LightGlass;
         using(var path=Shape(Width,Height,16)) {
-            using(var fill=new LinearGradientBrush(ClientRectangle,Color.FromArgb(light ? 35 : 12,255,255,255),Color.FromArgb(light ? 12 : 18,12,24,30),70f)) g.FillPath(fill,path);
-            using(var edge=new Pen(Color.FromArgb(light ? 75 : 45,255,255,255),1f)) g.DrawPath(edge,path);
+            using(var fill=new LinearGradientBrush(ClientRectangle,Color.FromArgb(light ? 34 : 19,218,244,255),Color.FromArgb(light ? 10 : 32,2,18,27),110f)) g.FillPath(fill,path);
+            using(var edgeBrush=new LinearGradientBrush(ClientRectangle,Color.FromArgb(light ? 85 : 65,225,249,255),Color.FromArgb(16,123,180,196),55f))
+            using(var edge=new Pen(edgeBrush,1f)) g.DrawPath(edge,path);
         }
     }
     protected override void OnPaintBackground(PaintEventArgs e) {
@@ -625,11 +637,23 @@ static class GlassPaint {
         WallpaperBackdrop.Draw(control,g);
         Point origin=control.PointToScreen(Point.Empty),root=form.PointToScreen(Point.Empty);
         Rectangle bounds=new Rectangle(root.X-origin.X,root.Y-origin.Y,form.Width,form.Height);
-        using(var tint=new SolidBrush(Color.FromArgb(form.LightGlass ? 90 : 55,form.GlassTint))) g.FillRectangle(tint,bounds);
-        using(var sheen=new LinearGradientBrush(bounds,Color.FromArgb(10,255,255,255),Color.FromArgb(12,0,0,0),80f)) g.FillRectangle(sheen,bounds);
-        var state=g.Save();
-        var parent=control.Parent as RoundedPanel;
-        if(parent!=null) { state=g.Save(); g.TranslateTransform(-control.Left,-control.Top); parent.PaintGlass(g); g.Restore(state); }
+        using(var tint=new SolidBrush(Color.FromArgb(form.LightGlass ? 90 : 82,form.GlassTint))) g.FillRectangle(tint,bounds);
+        using(var sheen=new LinearGradientBrush(bounds,Color.FromArgb(9,173,230,246),Color.FromArgb(25,0,12,20),100f)) g.FillRectangle(sheen,bounds);
+        var rootState=g.Save(); g.TranslateTransform(bounds.Left,bounds.Top); g.SmoothingMode=SmoothingMode.AntiAlias;
+        using(var path=RoundedPanel.Shape(form.Width,form.Height,24))
+        using(var rim=new LinearGradientBrush(new Rectangle(0,0,form.Width,form.Height),Color.FromArgb(48,190,230,240),Color.FromArgb(9,30,85,100),65f))
+        using(var pen=new Pen(rim,1f)) g.DrawPath(pen,path);
+        g.Restore(rootState);
+        PaintAncestors(control.Parent,control,g);
+    }
+    static void PaintAncestors(Control parent,Control target,Graphics g) {
+        if(parent==null || parent is Form) return;
+        PaintAncestors(parent.Parent,target,g);
+        var panel=parent as RoundedPanel;
+        if(panel!=null) {
+            Point location=target.PointToClient(parent.PointToScreen(Point.Empty));
+            var state=g.Save(); g.TranslateTransform(location.X,location.Y); panel.PaintGlass(g); g.Restore(state);
+        }
     }
 }
 class BackdropPanel : Panel {
@@ -648,9 +672,10 @@ class SoftButton : Button {
         using(var path=RoundedPanel.Shape(Width,Height,10)) {
             var form=FindForm() as DayTasks;
             if(form!=null && form.IsGlass) {
-                Color top=Color.FromArgb(Text=="+" ? 115 : Emphasized ? 90 : 35,255,255,255),bottom=Color.FromArgb(35,20,35,45);
+                Color top=Color.FromArgb(Text=="+" ? 65 : Emphasized ? 45 : 17,210,244,255),bottom=Color.FromArgb(35,3,28,40);
                 using(var fill=new LinearGradientBrush(ClientRectangle,top,bottom,90f)) e.Graphics.FillPath(fill,path);
-                using(var border=new Pen(Color.FromArgb(75,255,255,255),1)) e.Graphics.DrawPath(border,path);
+                using(var rim=new LinearGradientBrush(ClientRectangle,Color.FromArgb(65,218,243,250),Color.FromArgb(18,115,174,190),65f))
+                using(var border=new Pen(rim,1)) e.Graphics.DrawPath(border,path);
             } else { using(var brush=new SolidBrush(BackColor)) e.Graphics.FillPath(brush,path); }
         }
         if(Text=="×" || Text=="+") {
